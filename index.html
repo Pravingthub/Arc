@@ -460,6 +460,12 @@
   .winput button{padding:10px 15px}
   .wchart{width:100%;height:auto;display:block;margin-top:12px;overflow:visible}
   .wgrid{stroke:var(--line);stroke-width:1}
+  .wwrap{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:crosshair}
+  .wdot{transition:r .12s}
+  .wtip{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 12px));background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:6px 10px;font-size:12.5px;font-weight:650;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;box-shadow:var(--sh-2);z-index:5}
+  .wtip.on{opacity:1}
+  .wtip small{display:block;font-weight:500;color:var(--muted);font-size:11px;margin-top:1px}
+  .wtip .up{color:#E5484D}.wtip .down{color:#3DD68C}
   .wylab{fill:var(--muted);font-family:"Space Grotesk";font-size:9px;text-anchor:end}
   .wxlab{fill:var(--muted);font-family:"Space Grotesk";font-size:9px;text-anchor:middle}
   .wempty{color:var(--muted);font-size:13.5px;padding:18px 4px 6px;text-align:center}
@@ -1236,10 +1242,14 @@
       if(!s.points.length) return;
       var dstr=s.points.map(function(p,i){return (i?'L':'M')+X(p.x).toFixed(1)+' '+Y(p.y).toFixed(1);}).join(' ');
       svg+='<path d="'+dstr+'" fill="none" stroke="'+s.color+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" class="wline"/>';
-      s.points.forEach(function(p){ svg+='<circle cx="'+X(p.x).toFixed(1)+'" cy="'+Y(p.y).toFixed(1)+'" r="3.2" fill="#fff" stroke="'+s.color+'" stroke-width="2"/>'; });
+      s.points.forEach(function(p,i){
+        var tip=wfmt(p.y)+' kg'+(p.label!=null?' \u00b7 '+esc(String(p.label)):''), dd='';
+        if(i>0){ var df=p.y-s.points[i-1].y; dd=Math.abs(df)<0.005?'±0.0':(df>0?'+':'\u2212')+wfmt(Math.abs(df)); }
+        svg+='<circle class="wdot" cx="'+X(p.x).toFixed(1)+'" cy="'+Y(p.y).toFixed(1)+'" r="3.2" fill="#fff" stroke="'+s.color+'" stroke-width="2" data-tip="'+tip+'" data-d="'+dd+'"/>';
+      });
     });
     svg+='</svg>';
-    return svg;
+    return '<div class="wwrap">'+svg+'<div class="wtip"></div></div>';
   }
   var HEX={pravin:"#E08A1E",swetha:"#DD5A86"};
   function weightMini(who){
@@ -2154,7 +2164,7 @@
   })();
   (function(){
     var b=document.getElementById("build");
-    b.innerHTML='<span class="chip" role="button" tabindex="0">↻ Build 92 · reinstall</span>';
+    b.innerHTML='<span class="chip" role="button" tabindex="0">↻ Build 93 · chart-tap</span>';
     function force(){
       toast("Updating to latest…");
       var steps=Promise.resolve();
@@ -2213,6 +2223,32 @@
       setTimeout(waitLib,200);
     })();
   }
+
+  // ── weight chart: tap or slide along the line to read a weigh-in ──
+  (function(){
+    var active=null;
+    function hide(w){ if(!w) return; var t=w.querySelector(".wtip"); if(t) t.classList.remove("on"); w.querySelectorAll(".wdot").forEach(function(c){c.setAttribute("r","3.2");}); }
+    function show(w,cx,cy){
+      var dots=w.querySelectorAll(".wdot"); if(!dots.length) return;
+      var best=null,bd=1e12;
+      dots.forEach(function(c){ var r=c.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2, d=(x-cx)*(x-cx)+0.25*(y-cy)*(y-cy); if(d<bd){bd=d;best={c:c,x:x,y:y};} });
+      dots.forEach(function(c){c.setAttribute("r",c===best.c?"5.6":"3.2");});
+      var wr=w.getBoundingClientRect(), t=w.querySelector(".wtip"), d=best.c.getAttribute("data-d");
+      t.innerHTML=best.c.getAttribute("data-tip")+(d?'<small><span class="'+(d.charAt(0)==="+"?"up":(d.charAt(0)==="\u2212"?"down":""))+'">'+d+' kg</span> vs previous</small>':'');
+      t.classList.add("on");
+      var half=t.offsetWidth/2, left=Math.max(half,Math.min(wr.width-half,best.x-wr.left));
+      t.style.left=left+"px"; t.style.top=(best.y-wr.top)+"px";
+    }
+    document.addEventListener("pointerdown",function(e){
+      var w=e.target.closest&&e.target.closest(".wwrap");
+      document.querySelectorAll(".wwrap").forEach(function(x){ if(x!==w) hide(x); });
+      if(w){ active=w; show(w,e.clientX,e.clientY); }
+    },{passive:true});
+    document.addEventListener("pointermove",function(e){ if(active) show(active,e.clientX,e.clientY); },{passive:true});
+    function end(){ active=null; }
+    document.addEventListener("pointerup",end,{passive:true});
+    document.addEventListener("pointercancel",end,{passive:true});
+  })();
 
   if("serviceWorker" in navigator){
     var hadController=!!navigator.serviceWorker.controller, swRefreshing=false;
